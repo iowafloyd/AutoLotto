@@ -7,7 +7,7 @@ from motion_control import (
     actuator_retract,
     actuator_stop,
     gpio_cleanup,
-    motor_run,
+    motor_run_sine,
     motor_stop,
 )
 from terminal_io import sleep_interruptible
@@ -30,13 +30,6 @@ class CycleController:
 
     # Run the actuator, motor, camera, and result-recording workflow.
     def run_cycle(self, stop_event, status_callback, drawn_values_callback=None):
-        status_callback("Retracting actuator")
-        print("Full retraction", flush=True)
-        actuator_retract()
-        if sleep_interruptible(FULL_RETRACTION_TIME, stop_event):
-            return "stopped", None, None
-        actuator_stop()
-
         status_callback("Extending actuator")
         print("Full extension", flush=True)
         actuator_extend()
@@ -46,10 +39,8 @@ class CycleController:
 
         status_callback("Randomizing balls")
         print("Starting randomization", flush=True)
-        motor_run()
-        if sleep_interruptible(MOTOR_RUN_TIME, stop_event):
+        if motor_run_sine(MOTOR_RUN_TIME, stop_event):
             return "stopped", None, None
-        motor_stop()
 
         # Reset the platform and randomize the balls before collection.
         actuator_retract() # Initial actuator retraction so platform aligns with bottom of dome. Aids in first-ball alignment with camera
@@ -77,16 +68,12 @@ class CycleController:
             actuator_stop()
             if sleep_interruptible(BALL_STEP_REST_TIME, stop_event):
                 return "stopped", None, None
-            motor_run()
-            if sleep_interruptible(1.0, stop_event):
+            if motor_run_sine(1.0, stop_event):
                 return "stopped", None, None
-            motor_stop()
 
             print("Motor jog before ball confirmation...")
-            motor_run()
-            if sleep_interruptible(MOTOR_JOG_TIME, stop_event):
+            if motor_run_sine(MOTOR_JOG_TIME, stop_event):
                 return "stopped", None, None
-            motor_stop()
 
             status_callback("Waiting for ball confirmation")
             confirmed_tag, visible_tags = self.camera.wait_for_new_tag(
@@ -98,10 +85,8 @@ class CycleController:
                 if stop_event.is_set():
                     return "stopped", None, None
                 status_callback("No new ball detected; jogging motor again")
-                motor_run()
-                if sleep_interruptible(MOTOR_JOG_TIME, stop_event):
+                if motor_run_sine(MOTOR_JOG_TIME, stop_event):
                     return "stopped", None, None
-                motor_stop()
                 confirmed_tag, visible_tags = self.camera.wait_for_new_tag(
                     previous_visible_tags,
                     cycle_values,
